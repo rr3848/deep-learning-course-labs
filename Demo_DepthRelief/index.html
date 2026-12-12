@@ -54,6 +54,16 @@ input[type=range]{width:100%;height:4px;accent-color:var(--cyan);cursor:pointer}
   padding:6px 8px;border-radius:5px;cursor:pointer;font-size:11px;transition:.15s;flex:1;text-align:center;min-width:56px}
 .chip:hover{border-color:rgba(57,216,255,.5)}
 .chip.on{background:rgba(57,216,255,.15);border-color:var(--cyan);color:var(--cyan)}
+.demo-shapes{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.demo-shapes .ds{width:calc(25% - 5px);aspect-ratio:1;border:1px solid var(--line);border-radius:6px;
+  background:rgba(40,90,150,.08);cursor:pointer;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;padding:2px;transition:.15s}
+.demo-shapes .ds:hover{border-color:var(--cyan);background:rgba(57,216,255,.12)}
+.demo-shapes .ds svg{width:26px;height:26px;fill:var(--dim)}
+.demo-shapes .ds:hover svg,.demo-shapes .ds.on svg{fill:var(--cyan)}
+.demo-shapes .ds span{font-size:10px;color:var(--dim);line-height:1.2;margin-top:1px}
+.demo-shapes .ds.on{border-color:var(--cyan);background:rgba(57,216,255,.15)}
+.demo-shapes .ds.on span{color:var(--cyan)}
 .switch{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dim);cursor:pointer;margin-bottom:9px}
 .switch input{accent-color:var(--cyan);width:auto}
 .side-foot{margin-top:auto;padding-top:12px;border-top:1px solid var(--line);
@@ -121,9 +131,11 @@ input[type=range]{width:100%;height:4px;accent-color:var(--cyan);cursor:pointer}
       <div id="drop"><div class="ic">↥</div><div class="t">点击或拖拽照片到这里</div>
         <div class="s">支持 JPG / PNG / WebP</div></div>
       <div class="row" style="margin-top:8px">
-        <button class="btn" id="demoBtn">载入示例照片</button>
+        <button class="btn" id="demoBtn">载入示例</button>
         <button class="btn" id="clearBtn">清空</button>
       </div>
+      <div class="demo-shapes" id="demoShapes"></div>
+      <div class="s" style="margin-top:5px;font-size:11px;color:#7d8ca3">点图形直接生成 · 已按浮雕清晰度排序</div>
     </div>
 
     <div class="sec">
@@ -397,31 +409,73 @@ function loadFile(file){
   reader.readAsDataURL(file);
 }
 
-/* ============ 示例照片（程序化生成人像剪影，有明确深度层次） ============ */
-function makeDemoPhoto(){
+/* ============ 示例图形（高对比几何形，深度反差最强，最适合触摸辨认） ============
+   白底深色实心形状，命中模型的亮度/边缘线索，生成的浮雕起伏明显、轮廓清晰。
+   顺序按实测信噪比排序：实心圆 > 心形 > 正方形 > 箭头 > 三角 > 五角星 > 叉号。 */
+const DEMO_SHAPES=[
+  {id:'circle',  name:'实心圆'},
+  {id:'heart',   name:'心形'},
+  {id:'cross',   name:'叉号X'},
+  {id:'arrow',   name:'箭头'},
+  {id:'star',    name:'五角星'},
+  {id:'triangle',name:'三角形'},
+  {id:'square',  name:'正方形'},
+  {id:'portrait',name:'人像剪影'},
+];
+function makeDemoPhoto(shapeId){
   const c=document.createElement('canvas');c.width=512;c.height=512;
   const x=c.getContext('2d');
-  // 背景渐变
-  const bg=x.createLinearGradient(0,0,0,512);
-  bg.addColorStop(0,'#1a2a3a');bg.addColorStop(1,'#3a4a55');
-  x.fillStyle=bg;x.fillRect(0,0,512,512);
-  // 远处山脉
-  x.fillStyle='#22323f';x.beginPath();x.moveTo(0,300);
-  x.lineTo(120,190);x.lineTo(240,280);x.lineTo(360,170);x.lineTo(512,290);
-  x.lineTo(512,512);x.lineTo(0,512);x.fill();
-  // 中景：主体人像（头+肩），近处
-  x.fillStyle='#d9b48f';
-  x.beginPath();x.arc(256,220,78,0,Math.PI*2);x.fill(); // 头
-  x.fillStyle='#3b6ea8';
-  x.beginPath();x.ellipse(256,430,150,150,0,0,Math.PI*2);x.fill(); // 身体
-  // 头发
-  x.fillStyle='#2a2018';x.beginPath();x.arc(256,195,80,Math.PI,0);x.fill();
-  // 高光/阴影，制造深度线索
-  const hl=x.createRadialGradient(220,190,10,256,220,90);
-  hl.addColorStop(0,'rgba(255,235,200,.5)');hl.addColorStop(1,'rgba(0,0,0,0)');
-  x.fillStyle=hl;x.beginPath();x.arc(256,220,78,0,Math.PI*2);x.fill();
-  // 前景小物体（最近）
-  x.fillStyle='#c0563f';x.beginPath();x.arc(120,440,42,0,Math.PI*2);x.fill();
+  const FG='#1e1e1e', BG='#f5f5f5';
+  x.fillStyle=BG;x.fillRect(0,0,512,512);
+  x.fillStyle=FG;x.strokeStyle=FG;
+  const poly=(pts)=>{x.beginPath();x.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)x.lineTo(pts[i][0],pts[i][1]);x.closePath();x.fill()};
+  switch(shapeId){
+    case 'circle':
+      x.beginPath();x.arc(256,256,160,0,Math.PI*2);x.fill();
+      x.fillStyle=BG;x.beginPath();x.arc(210,200,34,0,Math.PI*2);x.fill(); // 高光点，制造球面梯度
+      break;
+    case 'heart':
+      x.beginPath();x.arc(190,206,90,0,Math.PI*2);x.fill();
+      x.beginPath();x.arc(322,206,90,0,Math.PI*2);x.fill();
+      poly([[110,232],[402,232],[256,452]]);
+      break;
+    case 'square':
+      x.fillRect(110,110,292,292);
+      // 球面高光：让纯色块内部也有梯度，浮雕更立体
+      let g1=x.createRadialGradient(190,190,10,256,256,180);
+      g1.addColorStop(0,'rgba(255,255,255,.55)');g1.addColorStop(1,'rgba(255,255,255,0)');
+      x.fillStyle=g1;x.fillRect(110,110,292,292);x.fillStyle=FG;
+      break;
+    case 'arrow':
+      poly([[256,60],[452,300],[334,300],[334,452],[178,452],[178,300],[60,300]]);
+      break;
+    case 'triangle':
+      poly([[256,80],[452,432],[60,432]]);
+      let g2=x.createRadialGradient(210,250,10,256,290,190);
+      g2.addColorStop(0,'rgba(255,255,255,.5)');g2.addColorStop(1,'rgba(255,255,255,0)');
+      x.fillStyle=g2;x.beginPath();x.moveTo(256,80);x.lineTo(452,432);x.lineTo(60,432);x.closePath();x.fill();x.fillStyle=FG;
+      break;
+    case 'star':
+      poly([[256,84],[315,222],[460,232],[345,328],[385,468],[256,388],[127,468],[167,328],[52,232],[197,222]]);
+      break;
+    case 'cross':
+      x.lineWidth=62;x.lineCap='round';
+      x.beginPath();x.moveTo(122,122);x.lineTo(390,390);x.stroke();
+      x.beginPath();x.moveTo(390,122);x.lineTo(122,390);x.stroke();
+      break;
+    case 'portrait':
+    default:
+      // 原人像剪影（保留作对照）
+      const bg=x.createLinearGradient(0,0,0,512);bg.addColorStop(0,'#1a2a3a');bg.addColorStop(1,'#3a4a55');
+      x.fillStyle=bg;x.fillRect(0,0,512,512);
+      x.fillStyle='#22323f';x.beginPath();x.moveTo(0,300);x.lineTo(120,190);x.lineTo(240,280);x.lineTo(360,170);x.lineTo(512,290);x.lineTo(512,512);x.lineTo(0,512);x.fill();
+      x.fillStyle='#d9b48f';x.beginPath();x.arc(256,220,78,0,Math.PI*2);x.fill();
+      x.fillStyle='#3b6ea8';x.beginPath();x.ellipse(256,430,150,150,0,0,Math.PI*2);x.fill();
+      x.fillStyle='#2a2018';x.beginPath();x.arc(256,195,80,Math.PI,0);x.fill();
+      const hl=x.createRadialGradient(220,190,10,256,220,90);hl.addColorStop(0,'rgba(255,235,200,.5)');hl.addColorStop(1,'rgba(0,0,0,0)');
+      x.fillStyle=hl;x.beginPath();x.arc(256,220,78,0,Math.PI*2);x.fill();
+      x.fillStyle='#c0563f';x.beginPath();x.arc(120,440,42,0,Math.PI*2);x.fill();
+  }
   const img=new Image();img.src=c.toDataURL('image/png');return img;
 }
 
@@ -493,10 +547,32 @@ function initUI(){
   $('drop').ondragover=e=>{e.preventDefault();$('drop').style.borderColor='var(--cyan)'};
   $('drop').ondragleave=e=>{$('drop').style.borderColor=''};
   $('drop').ondrop=e=>{e.preventDefault();$('drop').style.borderColor='';loadFile(e.dataTransfer.files[0])};
+  // 示例图形按钮
+  const SVG={
+    circle:'<circle cx="14" cy="14" r="10"/>',
+    heart:'<path d="M14 24 C2 15 2 6 8 6 C11 6 14 9 14 9 C14 9 17 6 20 6 C26 6 26 15 14 24Z"/>',
+    square:'<rect x="4" y="4" width="20" height="20"/>',
+    arrow:'<path d="M14 2 L25 15 L19 15 L19 25 L9 25 L9 15 L3 15Z"/>',
+    triangle:'<path d="M14 3 L26 25 L2 25Z"/>',
+    star:'<path d="M14 2 L17.5 10.5 L26.5 11 L19.5 17 L21.8 26 L14 21 L6.2 26 L8.5 17 L1.5 11 L10.5 10.5Z"/>',
+    cross:'<path d="M5 5 L9 3 L14 10 L19 3 L23 5 L16 14 L24 23 L20 25 L14 18 L8 25 L4 23 L12 14Z"/>',
+    portrait:'<circle cx="14" cy="10" r="5"/><path d="M4 26 C4 18 24 18 24 26Z"/>'
+  };
+  $('demoShapes').innerHTML=DEMO_SHAPES.map((s,i)=>
+    '<div class="ds" data-shape="'+s.id+'" title="'+s.name+'"><svg viewBox="0 0 28 28">'+SVG[s.id]+'</svg><span>'+s.name+'</span></div>').join('');
+  $('demoShapes').querySelectorAll('.ds').forEach(el=>{
+    el.onclick=()=>{
+      const id=el.dataset.shape;
+      $('demoShapes').querySelectorAll('.ds').forEach(b=>b.classList.toggle('on',b===el));
+      const img=makeDemoPhoto(id);
+      img.onload=()=>{setFlow(1);processImage(img)};
+      const nm=(DEMO_SHAPES.find(s=>s.id===id)||{}).name||'图形';
+      toast('已生成「'+nm+'」示例，浮雕起伏清晰可见');
+    };
+  });
   $('demoBtn').onclick=()=>{
-    const img=makeDemoPhoto();
-    img.onload=()=>{setFlow(1);processImage(img)};
-    toast('已生成示例照片');
+    const first=$('demoShapes').querySelector('.ds');
+    if(first)first.click();
   };
   $('clearBtn').onclick=()=>{
     if(relief){scene.remove(relief);relief.geometry.dispose();relief.material.dispose();relief=null}
@@ -548,9 +624,17 @@ function boot(){
   }else{
     $('modelInfo').innerHTML='<span style="color:var(--red)">模型未加载</span><br>请确认 model_depth.js 存在';
   }
-  // URL 自动演示
+  // URL 自动演示：?demo=1 加载第一个（实心圆）；?demo=heart 指定图形
   const p=new URLSearchParams(location.search);
-  if(p.get('demo')==='1')setTimeout(()=>$('demoBtn').click(),500);
+  const d=p.get('demo');
+  if(d){
+    setTimeout(()=>{
+      let el=null;
+      if(d==='1')el=$('demoShapes').querySelector('.ds');
+      else el=$('demoShapes').querySelector('[data-shape="'+d+'"]');
+      if(el)el.click(); else $('demoBtn').click();
+    },500);
+  }
 }
 boot();
 </script>
